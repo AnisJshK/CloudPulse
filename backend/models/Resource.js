@@ -32,16 +32,35 @@ const resourceSchema = new mongoose.Schema(
       maxlength: 100,
       default: "",
     },
-    operatingSystem: {
+    instanceId: {
       type: String,
       trim: true,
-      maxlength: 100,
+      default: undefined,
+    },
+    instanceState: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+    availabilityZone: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+    publicIp: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+    privateIp: {
+      type: String,
+      trim: true,
       default: "",
     },
     status: {
       type: String,
-      enum: ["running", "stopped", "error"],
-      default: "running",
+      enum: ["Running", "Stopped", "Error"],
+      default: "Running",
     },
     cpuUsage: {
       type: Number,
@@ -61,6 +80,13 @@ const resourceSchema = new mongoose.Schema(
 
 resourceSchema.index({ userId: 1, name: 1 });
 resourceSchema.index({ userId: 1, provider: 1, status: 1 });
+resourceSchema.index(
+  { userId: 1, instanceId: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { instanceId: { $type: "string" } },
+  },
+);
 
 const Resource =
   mongoose.models.Resource || mongoose.model("Resource", resourceSchema);
