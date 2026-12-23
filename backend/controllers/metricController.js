@@ -1,60 +1,16 @@
 import Metric from "../models/Metric.js";
-import Resource from "../models/Resource.js";
+import { runMonitoringNow } from "../jobs/monitoringScheduler.js";
 import asyncHandler from "../utils/asyncHandler.js";
-import { getCpuMetrics } from "../services/cloudWatchService.js";
 
 export const syncCpuMetrics = asyncHandler(async (req, res) => {
-  const instances = await Resource.find({
-    userId: req.user.id,
-    provider: "AWS",
-    instanceId: { $exists: true, $ne: "" },
-    instanceState: "running",
-  }).select("instanceId region");
-
-  const readings = await getCpuMetrics(instances);
-  if (readings.length) {
-    await Metric.bulkWrite(
-      readings.map((reading) => ({
-        updateOne: {
-          filter: {
-            userId: req.user.id,
-            instanceId: reading.instanceId,
-            timestamp: reading.timestamp,
-          },
-          update: { $setOnInsert: { ...reading, userId: req.user.id } },
-          upsert: true,
-        },
-      })),
-      { ordered: false },
-    );
-
-    const latest = new Map();
-    for (const reading of readings) {
-      const current = latest.get(reading.instanceId);
-      if (!current || reading.timestamp > current.timestamp) {
-        latest.set(reading.instanceId, reading);
-      }
-    }
-
-    await Promise.all([...latest].map(([instanceId, reading]) =>
-      Resource.updateOne(
-        { userId: req.user.id, instanceId },
-        { $set: { cpuUsage: reading.cpuUsage } },
-      ),
-    ));
+  const result = await runMonitoringNow({ userId: req.user.id });
+  if (result.skipped) {
+    return res.status(409).json({
+      success: false,
+      message: "A monitoring run is already in progress. Try again shortly.",
+    });
   }
-
-  return res.json({
-    success: true,
-    message: "CloudWatch CPU metrics synchronized",
-    data: {
-      count: readings.length,
-      readings,
-      noDataInstanceIds: instances
-        .filter((instance) => !readings.some((reading) => reading.instanceId === instance.instanceId))
-        .map((instance) => instance.instanceId),
-    },
-  });
+  return res.json({ success: true, message: "CloudWatch CPU metrics synchronized", data: result });
 });
 
 export const getMetricHistory = asyncHandler(async (req, res) => {

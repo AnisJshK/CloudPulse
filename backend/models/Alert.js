@@ -8,39 +8,43 @@ const alertSchema = new mongoose.Schema(
       required: true,
       index: true,
     },
-    resourceId: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: "Resource",
+    instanceId: {
+      type: String,
       required: true,
-      index: true,
+      trim: true,
     },
     type: {
       type: String,
-      enum: ["high_cpu", "high_memory", "resource_error"],
-      required: true,
-    },
-    severity: {
-      type: String,
-      enum: ["warning", "critical"],
+      enum: ["HIGH_CPU", "CRITICAL_CPU", "INSTANCE_STOPPED", "MONITORING_FAILURE"],
       required: true,
     },
     message: {
       type: String,
-      required: [true, "Alert message is required"],
+      required: true,
       trim: true,
       maxlength: 500,
     },
-    isRead: {
-      type: Boolean,
-      default: false,
-      index: true,
+    severity: {
+      type: String,
+      enum: ["WARNING", "CRITICAL"],
+      required: true,
+    },
+    status: {
+      type: String,
+      enum: ["ACTIVE", "ACKNOWLEDGED", "RESOLVED"],
+      default: "ACTIVE",
+      required: true,
+    },
+    activeKey: {
+      type: String,
+      select: false,
     },
   },
   { timestamps: true },
 );
 
-alertSchema.index({ userId: 1, isRead: 1, createdAt: -1 });
-alertSchema.index({ resourceId: 1, type: 1, isRead: 1 });
+alertSchema.index({ userId: 1, status: 1, createdAt: -1 });
+alertSchema.index({ activeKey: 1 }, { unique: true, sparse: true });
 
 const Alert = mongoose.models.Alert || mongoose.model("Alert", alertSchema);
 

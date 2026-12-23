@@ -2,6 +2,10 @@ import "dotenv/config";
 import { validateEnv } from "./config/env.js";
 import connectDB from "./config/db.js";
 import app from "./app.js";
+import {
+  startMonitoringScheduler,
+  stopMonitoringScheduler,
+} from "./jobs/monitoringScheduler.js";
 
 validateEnv();
 
@@ -12,10 +16,17 @@ const startServer = async () => {
 
   const server = app.listen(port, () => {
     console.log(`CloudPulse server running on port ${port}`);
+    try {
+      startMonitoringScheduler();
+      console.log("CloudPulse monitoring scheduler started (every 5 minutes).");
+    } catch (error) {
+      console.error("CloudPulse monitoring scheduler could not start:", error.message);
+    }
   });
 
   const shutdown = async (signal) => {
     console.log(`${signal} received. Shutting down gracefully.`);
+    stopMonitoringScheduler();
     server.close(async () => {
       const mongoose = (await import("mongoose")).default;
       await mongoose.disconnect();

@@ -1,4 +1,5 @@
 import { Pencil, Search, Server, Trash2 } from "lucide-react";
+import { formatPercent } from "../utils/formatPercent.js";
 
 const statusClass = {
   Running: "status-running",
@@ -39,8 +40,8 @@ export default function ResourceTable({ resources, search, setSearch, provider, 
                   <td className="px-5 py-4"><p className="font-semibold text-ink">{resource.name}</p><p className="mt-1 text-xs text-muted">{resource.region || "Region not set"} · {resource.instanceType || "Type not set"}</p></td>
                   <td className="px-4 py-4 font-medium text-slate-600">{resource.provider}</td>
                   <td className="px-4 py-4"><span className={`status-pill ${statusClass[resource.status]}`}>{resource.status}</span></td>
-                  <td className="px-4 py-4 font-medium text-slate-700">{resource.cpuUsage}%</td>
-                  <td className="px-4 py-4 font-medium text-slate-700">{resource.memoryUsage}%</td>
+                  <td className="px-4 py-4 font-medium text-slate-700">{formatPercent(resource.cpuUsage)}%</td>
+                  <td className="px-4 py-4 font-medium text-slate-700">{formatPercent(resource.memoryUsage)}%</td>
                   <td className="px-4 py-4"><div className="flex justify-end gap-1">
                     <button className="icon-button" onClick={() => onEdit(resource)} aria-label={`Edit ${resource.name}`}><Pencil size={16} /></button>
                     <button className="icon-button text-rose-500 hover:bg-rose-50" onClick={() => onDelete(resource)} aria-label={`Delete ${resource.name}`}><Trash2 size={16} /></button>

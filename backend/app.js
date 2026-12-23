@@ -7,6 +7,8 @@ import resourceRoutes from "./routes/resourceRoutes.js";
 import dashboardRoutes from "./routes/dashboardRoutes.js";
 import awsRoutes from "./routes/awsRoutes.js";
 import metricRoutes from "./routes/metricRoutes.js";
+import monitoringRoutes from "./routes/monitoringRoutes.js";
+import alertRoutes from "./routes/alertRoutes.js";
 import { errorHandler, notFound } from "./middleware/errorHandler.js";
 
 const app = express();
@@ -27,6 +29,8 @@ app.use("/api/resources", resourceRoutes);
 app.use("/api/dashboard", dashboardRoutes);
 app.use("/api/aws", awsRoutes);
 app.use("/api/metrics", metricRoutes);
+app.use("/api/monitoring", monitoringRoutes);
+app.use("/api/alerts", alertRoutes);
 
 app.get("/api/health", (req, res) => {
   return res.status(200).json({

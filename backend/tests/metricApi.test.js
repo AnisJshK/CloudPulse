@@ -1,7 +1,7 @@
 import { afterEach, jest } from "@jest/globals";
 import request from "supertest";
 import app from "../app.js";
-import { cloudWatchClient } from "../config/aws.js";
+import { cloudWatchClient, ec2Client } from "../config/aws.js";
 import Metric from "../models/Metric.js";
 import Resource from "../models/Resource.js";
 
@@ -33,19 +33,35 @@ const addRunningInstance = (userId, instanceId = "i-0123456789abcdef0") =>
     cpuUsage: 0,
   });
 
+const mockRunningInstance = (instanceId = "i-0123456789abcdef0") =>
+  jest.spyOn(ec2Client, "send").mockResolvedValueOnce({
+    Reservations: [{
+      Instances: [{
+        InstanceId: instanceId,
+        InstanceType: "t3.small",
+        Placement: { AvailabilityZone: "us-east-1a" },
+        State: { Name: "running" },
+        Tags: [{ Key: "Name", Value: "monitored-server" }],
+      }],
+    }],
+  });
+
 describe("CloudWatch CPU metrics API", () => {
   test("requires authentication for metric sync and history", async () => {
-    const send = jest.spyOn(cloudWatchClient, "send");
+    const ec2Send = jest.spyOn(ec2Client, "send");
+    const cloudWatchSend = jest.spyOn(cloudWatchClient, "send");
 
     expect((await request(app).post("/api/metrics/sync")).status).toBe(401);
     expect((await request(app).get("/api/metrics")).status).toBe(401);
-    expect(send).not.toHaveBeenCalled();
+    expect(ec2Send).not.toHaveBeenCalled();
+    expect(cloudWatchSend).not.toHaveBeenCalled();
   });
 
   test("requests five-minute average EC2 CPU and stores returned historical readings", async () => {
     const agent = await signIn("metrics@example.com");
     const user = (await agent.get("/api/auth/me")).body.data.user;
     await addRunningInstance(user.id);
+    mockRunningInstance();
     const latest = new Date("2026-12-23T10:05:00.000Z");
     const earlier = new Date("2026-12-23T10:00:00.000Z");
     const send = jest.spyOn(cloudWatchClient, "send").mockResolvedValueOnce({
@@ -88,6 +104,7 @@ describe("CloudWatch CPU metrics API", () => {
     const agent = await signIn("no-metrics@example.com");
     const user = (await agent.get("/api/auth/me")).body.data.user;
     await addRunningInstance(user.id);
+    mockRunningInstance();
     jest.spyOn(cloudWatchClient, "send").mockResolvedValueOnce({
       MetricDataResults: [{ Id: "cpu_0", Timestamps: [], Values: [], StatusCode: "PartialData" }],
     });
@@ -99,6 +116,26 @@ describe("CloudWatch CPU metrics API", () => {
     expect(response.body.data.noDataInstanceIds).toEqual(["i-0123456789abcdef0"]);
     expect(await Metric.countDocuments({ userId: user.id })).toBe(0);
     expect(resource.cpuUsage).toBe(0);
+  });
+
+  test("manually triggers a monitoring run for the signed-in user's instances", async () => {
+    const agent = await signIn("manual-run@example.com");
+    const user = (await agent.get("/api/auth/me")).body.data.user;
+    await addRunningInstance(user.id);
+    mockRunningInstance();
+    jest.spyOn(cloudWatchClient, "send").mockResolvedValueOnce({
+      MetricDataResults: [{
+        Id: "cpu_0",
+        Timestamps: [new Date("2026-12-23T10:05:00.000Z")],
+        Values: [12.5],
+      }],
+    });
+
+    const response = await agent.post("/api/monitoring/run");
+
+    expect(response.status).toBe(200);
+    expect(response.body.data.readingsSaved).toBe(1);
+    expect(await Metric.countDocuments({ userId: user.id })).toBe(1);
   });
 
   test("does not return another user's metric history and validates query parameters", async () => {
@@ -123,6 +160,7 @@ describe("CloudWatch CPU metrics API", () => {
     const agent = await signIn("metric-permissions@example.com");
     const user = (await agent.get("/api/auth/me")).body.data.user;
     await addRunningInstance(user.id);
+    mockRunningInstance();
     jest.spyOn(cloudWatchClient, "send").mockRejectedValueOnce(
       Object.assign(new Error("private CloudWatch details"), { name: "AccessDeniedException" }),
     );

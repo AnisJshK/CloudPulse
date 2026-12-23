@@ -4,6 +4,7 @@ import { MongoMemoryServer } from "mongodb-memory-server";
 import User from "../models/User.js";
 import Resource from "../models/Resource.js";
 import Metric from "../models/Metric.js";
+import Alert from "../models/Alert.js";
 
 jest.setTimeout(180000);
 
@@ -15,7 +16,12 @@ beforeAll(async () => {
 });
 
 afterEach(async () => {
-  await Promise.all([User.deleteMany({}), Resource.deleteMany({}), Metric.deleteMany({})]);
+  await Promise.all([
+    User.deleteMany({}),
+    Resource.deleteMany({}),
+    Metric.deleteMany({}),
+    Alert.deleteMany({}),
+  ]);
 });
 
 afterAll(async () => {

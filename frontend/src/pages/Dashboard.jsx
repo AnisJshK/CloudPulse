@@ -3,6 +3,8 @@ import { Activity, AlertTriangle, ArrowRight, Cpu, Database, RefreshCw, Server }
 import { Link } from "react-router-dom";
 import api, { getErrorMessage } from "../api/client.js";
 import LoadingState from "../components/ui/LoadingState.jsx";
+import { formatPercent } from "../utils/formatPercent.js";
+import AwsMonitoringPanel from "../components/AwsMonitoringPanel.jsx";
 
 const cards = [
   { key: "total", label: "Total resources", icon: Server, color: "bg-indigo-50 text-indigo-600" },
@@ -33,7 +35,7 @@ export default function Dashboard() {
   return (
     <div className="space-y-7">
       <div className="flex flex-wrap items-end justify-between gap-4">
-        <div><p className="eyebrow">Workspace overview</p><h1 className="page-title">Cloud dashboard</h1><p className="mt-2 text-sm text-muted">A live snapshot of your manually tracked infrastructure.</p></div>
+        <div><p className="eyebrow">Workspace overview</p><h1 className="page-title">Cloud dashboard</h1><p className="mt-2 text-sm text-muted">A snapshot of your synced EC2 and manually tracked resources.</p></div>
         <button className="button-secondary" onClick={loadStats}><RefreshCw size={16} /> Refresh</button>
       </div>
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -44,6 +46,7 @@ export default function Dashboard() {
           </article>
         ))}
       </div>
+      <AwsMonitoringPanel />
       <div className="grid gap-5 xl:grid-cols-[1.4fr_1fr]">
         <section className="panel p-5 sm:p-6">
           <div className="mb-5 flex items-center justify-between"><div><h2 className="section-title">Average utilization</h2><p className="mt-1 text-sm text-muted">Across all your resources</p></div><Cpu className="text-brand" size={20} /></div>
@@ -58,7 +61,7 @@ export default function Dashboard() {
           <Link className="mt-5 inline-flex items-center gap-1 text-sm font-semibold text-brand hover:text-indigo-700" to="/resources">View resources <ArrowRight size={15} /></Link>
         </section>
       </div>
-      <p className="text-center text-xs text-slate-400">Simulation only · No live cloud accounts connected</p>
+      <p className="text-center text-xs text-slate-400">EC2 status and CPU metrics sync from AWS · Other usage values are manual</p>
     </div>
   );
 }
@@ -66,7 +69,7 @@ export default function Dashboard() {
 function UsageBar({ label, value }) {
   return (
     <div className="mt-5">
-      <div className="mb-2 flex justify-between text-sm"><span className="font-medium text-slate-600">{label}</span><span className="font-bold text-ink">{value}%</span></div>
+      <div className="mb-2 flex justify-between text-sm"><span className="font-medium text-slate-600">{label}</span><span className="font-bold text-ink">{formatPercent(value)}%</span></div>
       <div className="h-2.5 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-gradient-to-r from-brand to-indigo-400 transition-all" style={{ width: `${value}%` }} /></div>
     </div>
   );
