@@ -11,7 +11,7 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-const signIn = async (email) => {
+const signIn = async (email = process.env.AWS_OWNER_EMAIL) => {
   const agent = request.agent(app);
   const response = await agent.post("/api/auth/register").send({
     name: "Alert Test User",
@@ -39,7 +39,7 @@ const makeResource = async (agent, overrides = {}) => {
 
 describe("alert lifecycle", () => {
   test("creates one high CPU alert and prevents duplicates while active or acknowledged", async () => {
-    const agent = await signIn("alerts-high@example.com");
+    const agent = await signIn();
     const resource = await makeResource(agent);
     await evaluateAndStoreResourceAlerts(resource, { cpuUsage: 85 });
     await evaluateAndStoreResourceAlerts(resource, { cpuUsage: 91 });
@@ -58,7 +58,7 @@ describe("alert lifecycle", () => {
   });
 
   test("uses a critical alert above 95% and resolves lower-severity breach on escalation", async () => {
-    const agent = await signIn("alerts-critical@example.com");
+    const agent = await signIn();
     const resource = await makeResource(agent);
     await evaluateAndStoreResourceAlerts(resource, { cpuUsage: 90 });
     await evaluateAndStoreResourceAlerts(resource, { cpuUsage: 96 });
@@ -71,7 +71,7 @@ describe("alert lifecycle", () => {
   });
 
   test("resolves cleared alerts and permits a new alert after a future breach", async () => {
-    const agent = await signIn("alerts-rebreach@example.com");
+    const agent = await signIn();
     const resource = await makeResource(agent);
     await evaluateAndStoreResourceAlerts(resource, { cpuUsage: 85 });
     let alert = await Alert.findOne({ userId: resource.userId, type: "HIGH_CPU" });
@@ -86,7 +86,7 @@ describe("alert lifecycle", () => {
   });
 
   test("resolves a stopped alert after a successful running-state check", async () => {
-    const agent = await signIn("alerts-recovery@example.com");
+    const agent = await signIn();
     const resource = await makeResource(agent, { instanceState: "stopped" });
     await evaluateAndStoreResourceAlerts(resource);
     resource.instanceState = "running";
@@ -97,7 +97,7 @@ describe("alert lifecycle", () => {
   });
 
   test("creates stopped and monitoring-failure warnings without duplicates", async () => {
-    const agent = await signIn("alerts-status@example.com");
+    const agent = await signIn();
     const resource = await makeResource(agent, { instanceState: "stopped" });
     await evaluateAndStoreResourceAlerts(resource);
     await evaluateAndStoreResourceAlerts(resource);
@@ -111,7 +111,7 @@ describe("alert lifecycle", () => {
   });
 
   test("records a monitoring failure when AWS access fails", async () => {
-    const owner = await signIn("alerts-monitoring-failure@example.com");
+    const owner = await signIn();
     const resource = await makeResource(owner);
     jest.spyOn(ec2Client, "send").mockRejectedValueOnce(
       Object.assign(new Error("AWS request detail"), { name: "UnauthorizedOperation" }),
@@ -130,7 +130,7 @@ describe("alert lifecycle", () => {
   });
 
   test("lists alerts for the owner and blocks unauthenticated or foreign alert modifications", async () => {
-    const owner = await signIn("alerts-owner@example.com");
+    const owner = await signIn();
     const resource = await makeResource(owner, { instanceState: "stopped" });
     await evaluateAndStoreResourceAlerts(resource);
     const alert = await Alert.findOne({ userId: resource.userId });
@@ -138,14 +138,14 @@ describe("alert lifecycle", () => {
 
     expect((await request(app).get("/api/alerts")).status).toBe(401);
     expect((await owner.get("/api/alerts")).body.data.alerts).toHaveLength(1);
-    expect((await other.get("/api/alerts")).body.data.alerts).toHaveLength(0);
-    expect((await other.patch(`/api/alerts/${alert.id}/acknowledge`)).status).toBe(404);
-    expect((await other.patch(`/api/alerts/${alert.id}/resolve`)).status).toBe(404);
+    expect((await other.get("/api/alerts")).status).toBe(403);
+    expect((await other.patch(`/api/alerts/${alert.id}/acknowledge`)).status).toBe(403);
+    expect((await other.patch(`/api/alerts/${alert.id}/resolve`)).status).toBe(403);
     expect((await owner.patch("/api/alerts/not-an-id/resolve")).status).toBe(400);
   });
 
   test("acknowledges and resolves owned alerts; resolving is safe to retry", async () => {
-    const owner = await signIn("alerts-actions@example.com");
+    const owner = await signIn();
     const resource = await makeResource(owner, { instanceState: "stopped" });
     await evaluateAndStoreResourceAlerts(resource);
     const alert = await Alert.findOne({ userId: resource.userId });

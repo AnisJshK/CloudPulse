@@ -8,6 +8,13 @@ const instance = (overrides = {}) => ({
 });
 
 describe("alert evaluation rules", () => {
+  test("does not warn at 80% and reserves critical severity for values above 95%", () => {
+    expect(evaluateAlertConditions(instance({ cpuUsage: 80 }))).toEqual([]);
+    expect(evaluateAlertConditions(instance({ cpuUsage: 95 }))).toMatchObject([
+      { type: "HIGH_CPU", severity: "WARNING" },
+    ]);
+  });
+
   test("creates a warning above 80% CPU", () => {
     expect(evaluateAlertConditions(instance({ cpuUsage: 80.1 }))).toMatchObject([
       { type: "HIGH_CPU", severity: "WARNING" },

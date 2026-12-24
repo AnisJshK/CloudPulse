@@ -16,6 +16,10 @@ const startServer = async () => {
 
   const server = app.listen(port, () => {
     console.log(`CloudPulse server running on port ${port}`);
+    if (!process.env.AWS_OWNER_EMAIL) {
+      console.warn("AWS monitoring scheduler not started: configure AWS_OWNER_EMAIL.");
+      return;
+    }
     try {
       startMonitoringScheduler();
       console.log("CloudPulse monitoring scheduler started (every 5 minutes).");

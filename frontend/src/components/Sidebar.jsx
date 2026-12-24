@@ -23,8 +23,8 @@ export default function Sidebar() {
         ))}
       </nav>
       <div className="mt-8 hidden rounded-2xl bg-indigo-50 p-4 md:block">
-        <p className="text-sm font-semibold text-indigo-950">Simulation mode</p>
-        <p className="mt-1 text-xs leading-5 text-indigo-800/75">Usage values are entered manually. No cloud accounts are connected.</p>
+        <p className="text-sm font-semibold text-indigo-950">Cloud resource data</p>
+        <p className="mt-1 text-xs leading-5 text-indigo-800/75">EC2 data is live. Manual resources are entered by hand.</p>
       </div>
     </aside>
   );

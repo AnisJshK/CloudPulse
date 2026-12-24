@@ -12,7 +12,7 @@ const signIn = async (overrides = {}) => {
   const agent = request.agent(app);
   const response = await agent.post("/api/auth/register").send({
     name: "AWS Test User",
-    email: "aws-test@example.com",
+    email: process.env.AWS_OWNER_EMAIL,
     password: "password123",
     ...overrides,
   });
@@ -39,6 +39,15 @@ describe("AWS EC2 API", () => {
 
     expect(response.status).toBe(401);
     expect(syncResponse.status).toBe(401);
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  test("blocks an authenticated user who is not the configured AWS owner", async () => {
+    const other = await signIn({ email: "other-user@example.com" });
+    const send = jest.spyOn(ec2Client, "send");
+
+    expect((await other.get("/api/aws/instances")).status).toBe(403);
+    expect((await other.post("/api/aws/sync")).status).toBe(403);
     expect(send).not.toHaveBeenCalled();
   });
 
@@ -100,8 +109,32 @@ describe("AWS EC2 API", () => {
     expect(resources).toHaveLength(2);
     expect(resources.find((item) => item.instanceId).name).toBe("api-renamed");
     expect(resources.find((item) => item.instanceId).instanceState).toBe("running");
+    expect(resources.find((item) => item.instanceId).memoryUsage).toBeUndefined();
     expect(resources.find((item) => !item.instanceId).name).toBe("manually-added");
     expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  test("does not allow manual mutation of AWS-synced instance resources", async () => {
+    const agent = await signIn();
+    const user = (await agent.get("/api/auth/me")).body.data.user;
+    const resource = await Resource.create({
+      userId: user.id,
+      name: "synced-instance",
+      provider: "AWS",
+      region: "ap-south-1",
+      instanceType: "t3.micro",
+      instanceId: "i-076caf7998f746d6a",
+      instanceState: "stopped",
+    });
+
+    const update = await agent.put(`/api/resources/${resource.id}`).send({ name: "edited" });
+    const status = await agent.patch(`/api/resources/${resource.id}/status`).send({ status: "Running" });
+    const deletion = await agent.delete(`/api/resources/${resource.id}`);
+
+    expect(update.status).toBe(403);
+    expect(status.status).toBe(403);
+    expect(deletion.status).toBe(403);
+    expect((await Resource.findById(resource.id)).name).toBe("synced-instance");
   });
 
   test("returns a safe permission error without AWS internals", async () => {

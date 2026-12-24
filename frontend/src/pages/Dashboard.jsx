@@ -67,10 +67,11 @@ export default function Dashboard() {
 }
 
 function UsageBar({ label, value }) {
+  const hasValue = Number.isFinite(value);
   return (
     <div className="mt-5">
-      <div className="mb-2 flex justify-between text-sm"><span className="font-medium text-slate-600">{label}</span><span className="font-bold text-ink">{formatPercent(value)}%</span></div>
-      <div className="h-2.5 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-gradient-to-r from-brand to-indigo-400 transition-all" style={{ width: `${value}%` }} /></div>
+      <div className="mb-2 flex justify-between text-sm"><span className="font-medium text-slate-600">{label}</span><span className="font-bold text-ink">{hasValue ? `${formatPercent(value)}%` : "—"}</span></div>
+      <div className="h-2.5 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-gradient-to-r from-brand to-indigo-400 transition-all" style={{ width: `${hasValue ? value : 0}%` }} /></div>
     </div>
   );
 }

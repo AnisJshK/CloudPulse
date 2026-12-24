@@ -79,6 +79,8 @@ aws configure --profile cloudpulse
 
 Then set `AWS_PROFILE=cloudpulse` in the environment used to start the backend (for PowerShell: `$env:AWS_PROFILE = "cloudpulse"`). Alternatively, the SDK can read credentials from environment variables or the machine's standard AWS credential files. Do not put access keys in React, commit them, or send them in API requests. In hosted environments, prefer an attached IAM role. Grant only the read actions required for the enabled monitoring features: EC2 discovery requires `ec2:DescribeInstances`, and CPU metrics require `cloudwatch:GetMetricData`.
 
+Set `AWS_OWNER_EMAIL` to the email address of the CloudPulse account that owns this AWS connection. The `/api/aws`, `/api/metrics`, `/api/monitoring`, and `/api/alerts` endpoints are limited to that account. The scheduled job also looks up that account and scopes every metric/resource/alert write to its user ID; without this setting, the scheduler does not start and AWS endpoints reject access.
+
 ## Environment variables
 
 | Variable | Description |
@@ -89,8 +91,10 @@ Then set `AWS_PROFILE=cloudpulse` in the environment used to start the backend (
 | `CLIENT_URL` | Allowed frontend origin for credentialed CORS (local default `http://localhost:5173`). |
 | `NODE_ENV` | `development`, `test`, or `production`. |
 | `AWS_REGION` | AWS region for the backend SDK clients (default `us-east-1`). |
+| `AWS_OWNER_EMAIL` | Email of the app user allowed to use AWS sync, metrics, and alerts; required for AWS monitoring endpoints and the scheduler. |
 
 `AWS_PROFILE` is an optional AWS SDK credential-chain setting; it is not an application secret or a frontend setting.
+Set `AWS_OWNER_EMAIL` to the same email address used by the one CloudPulse account that owns this personal AWS connection. The scheduler resolves that user by email and writes metrics and alerts only for that account.
 
 ## API
 

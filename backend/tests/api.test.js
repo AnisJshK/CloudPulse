@@ -127,4 +127,28 @@ describe("resource API", () => {
     expect(stats.body.data.needsAttention).toHaveLength(3);
     expect(stats.body.data.needsAttention[0].reasons).toContain("Resource is in an error state");
   });
+
+  test("excludes resources without memory usage from the memory average", async () => {
+    const agent = request.agent(app);
+    await register(agent);
+    const user = (await agent.get("/api/auth/me")).body.data.user;
+    await Resource.create({
+      userId: user.id,
+      name: "memory-known",
+      provider: "AWS",
+      cpuUsage: 50,
+      memoryUsage: 60,
+    });
+    const missingMemoryResource = await Resource.create({
+      userId: user.id,
+      name: "memory-missing",
+      provider: "AWS",
+      cpuUsage: 50,
+    });
+
+    expect(missingMemoryResource.memoryUsage).toBeUndefined();
+    const stats = await agent.get("/api/dashboard/stats");
+    expect(stats.body.data.averageMemory).toBe(60);
+    expect(stats.body.data.needsAttention).toEqual([]);
+  });
 });

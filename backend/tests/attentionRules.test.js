@@ -8,15 +8,27 @@ const resource = (overrides = {}) => ({
 });
 
 describe("attention rules", () => {
-  test("does not flag exactly 10% CPU or exactly 85% CPU and memory", () => {
-    expect(getAttentionReasons(resource({ cpuUsage: 10, memoryUsage: 85 }))).toEqual([]);
-    expect(getAttentionReasons(resource({ cpuUsage: 85, memoryUsage: 85 }))).toEqual([]);
+  test("does not flag CPU or memory at exactly 80% or 95%", () => {
+    expect(getAttentionReasons(resource({ cpuUsage: 80, memoryUsage: 80 }))).toEqual([]);
+    expect(getAttentionReasons(resource({ cpuUsage: 95, memoryUsage: 95 })))
+      .toContain("CPU usage is above 80% (warning)");
   });
 
-  test("flags high memory, high CPU, low CPU and error status", () => {
-    expect(getAttentionReasons(resource({ cpuUsage: 86 }))).toContain("CPU usage is above 85%");
-    expect(getAttentionReasons(resource({ memoryUsage: 86 }))).toContain("Memory usage is above 85%");
+  test("uses warning above 80% and critical above 95% for CPU and memory", () => {
+    expect(getAttentionReasons(resource({ cpuUsage: 80.1 })))
+      .toContain("CPU usage is above 80% (warning)");
+    expect(getAttentionReasons(resource({ cpuUsage: 95.1 })))
+      .toContain("CPU usage is above 95% (critical)");
+    expect(getAttentionReasons(resource({ memoryUsage: 80.1 })))
+      .toContain("Memory usage is above 80% (warning)");
+    expect(getAttentionReasons(resource({ memoryUsage: 95.1 })))
+      .toContain("Memory usage is above 95% (critical)");
     expect(getAttentionReasons(resource({ cpuUsage: 9 }))).toContain("CPU usage is below 10%");
+    expect(getAttentionReasons(resource({ memoryUsage: undefined })))
+      .not.toContain("Memory usage is above 80% (warning)");
+  });
+
+  test("preserves error-state attention", () => {
     expect(getAttentionReasons(resource({ status: "Error" }))).toEqual([
       "Resource is in an error state",
     ]);

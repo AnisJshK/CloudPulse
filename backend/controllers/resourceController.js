@@ -29,28 +29,49 @@ export const getResource = asyncHandler(async (req, res) => {
   return res.json({ success: true, data: { resource } });
 });
 
+const getEditableResource = async (id, userId) => {
+  const resource = await Resource.findOne({ _id: id, userId });
+  if (!resource) throw new AppError("Resource not found", 404);
+  if (resource.instanceId) {
+    throw new AppError("AWS-synced resources are read-only.", 403);
+  }
+  return resource;
+};
+
+const handleMissingEditableResource = async (id, userId) => {
+  await getEditableResource(id, userId);
+  throw new AppError("Resource could not be changed.", 409);
+};
+
 export const updateResource = asyncHandler(async (req, res) => {
+  await getEditableResource(req.params.id, req.user.id);
   const resource = await Resource.findOneAndUpdate(
-    { _id: req.params.id, userId: req.user.id },
+    { _id: req.params.id, userId: req.user.id, instanceId: { $exists: false } },
     req.body,
     { new: true, runValidators: true },
   );
-  if (!resource) throw new AppError("Resource not found", 404);
+  if (!resource) await handleMissingEditableResource(req.params.id, req.user.id);
   return res.json({ success: true, data: { resource } });
 });
 
 export const updateResourceStatus = asyncHandler(async (req, res) => {
+  await getEditableResource(req.params.id, req.user.id);
   const resource = await Resource.findOneAndUpdate(
-    { _id: req.params.id, userId: req.user.id },
+    { _id: req.params.id, userId: req.user.id, instanceId: { $exists: false } },
     { status: req.body.status },
     { new: true, runValidators: true },
   );
-  if (!resource) throw new AppError("Resource not found", 404);
+  if (!resource) await handleMissingEditableResource(req.params.id, req.user.id);
   return res.json({ success: true, data: { resource } });
 });
 
 export const deleteResource = asyncHandler(async (req, res) => {
-  const resource = await Resource.findOneAndDelete({ _id: req.params.id, userId: req.user.id });
-  if (!resource) throw new AppError("Resource not found", 404);
+  await getEditableResource(req.params.id, req.user.id);
+  const resource = await Resource.findOneAndDelete({
+    _id: req.params.id,
+    userId: req.user.id,
+    instanceId: { $exists: false },
+  });
+  if (!resource) await handleMissingEditableResource(req.params.id, req.user.id);
   return res.json({ success: true, message: "Resource deleted" });
 });

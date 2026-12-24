@@ -7,6 +7,7 @@ const envSchema = z.object({
   CLIENT_URL: z.string().url("CLIENT_URL must be a valid URL").default("http://localhost:5173"),
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   AWS_REGION: z.string().trim().min(1, "AWS_REGION cannot be empty").default("us-east-1"),
+  AWS_OWNER_EMAIL: z.string().trim().email().or(z.literal("")).default(""),
 });
 
 export const validateEnv = () => {
@@ -19,4 +20,5 @@ export const validateEnv = () => {
 
   process.env.PORT = String(result.data.PORT);
   process.env.AWS_REGION = result.data.AWS_REGION;
+  process.env.AWS_OWNER_EMAIL = result.data.AWS_OWNER_EMAIL.toLowerCase();
 };

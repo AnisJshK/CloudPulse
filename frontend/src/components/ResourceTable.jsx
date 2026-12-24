@@ -37,15 +37,15 @@ export default function ResourceTable({ resources, search, setSearch, provider, 
             <tbody className="divide-y divide-slate-100">
               {resources.map((resource) => (
                 <tr key={resource._id} className="transition hover:bg-slate-50/60">
-                  <td className="px-5 py-4"><p className="font-semibold text-ink">{resource.name}</p><p className="mt-1 text-xs text-muted">{resource.region || "Region not set"} · {resource.instanceType || "Type not set"}</p></td>
+                  <td className="px-5 py-4"><p className="font-semibold text-ink">{resource.name}{resource.instanceId && <span className="ml-2 align-middle text-[10px] font-semibold uppercase tracking-wide text-indigo-600">AWS synced · read-only</span>}</p><p className="mt-1 text-xs text-muted">{resource.region || "Region not set"} · {resource.instanceType || "Type not set"}</p></td>
                   <td className="px-4 py-4 font-medium text-slate-600">{resource.provider}</td>
                   <td className="px-4 py-4"><span className={`status-pill ${statusClass[resource.status]}`}>{resource.status}</span></td>
                   <td className="px-4 py-4 font-medium text-slate-700">{formatPercent(resource.cpuUsage)}%</td>
-                  <td className="px-4 py-4 font-medium text-slate-700">{formatPercent(resource.memoryUsage)}%</td>
-                  <td className="px-4 py-4"><div className="flex justify-end gap-1">
+                  <td className="px-4 py-4 font-medium text-slate-700">{Number.isFinite(resource.memoryUsage) ? `${formatPercent(resource.memoryUsage)}%` : "—"}</td>
+                  <td className="px-4 py-4">{!resource.instanceId && <div className="flex justify-end gap-1">
                     <button className="icon-button" onClick={() => onEdit(resource)} aria-label={`Edit ${resource.name}`}><Pencil size={16} /></button>
                     <button className="icon-button text-rose-500 hover:bg-rose-50" onClick={() => onDelete(resource)} aria-label={`Delete ${resource.name}`}><Trash2 size={16} /></button>
-                  </div></td>
+                  </div>}</td>
                 </tr>
               ))}
             </tbody>

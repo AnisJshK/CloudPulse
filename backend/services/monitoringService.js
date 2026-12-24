@@ -7,8 +7,9 @@ import {
   evaluateAndStoreResourceAlerts,
 } from "./alertService.js";
 import AppError from "../utils/AppError.js";
+import { getConfiguredAwsOwner } from "../utils/awsOwner.js";
 
-const runMonitoringCycleInternal = async ({ userId } = {}) => {
+const runMonitoringCycleInternal = async ({ userId }) => {
   const instances = await listEc2Instances();
   const instancesById = new Map(instances.map((instance) => [instance.instanceId, instance]));
   const resourceFilter = {
@@ -35,6 +36,7 @@ const runMonitoringCycleInternal = async ({ userId } = {}) => {
               privateIp: instance.privateIp || "",
               status: toResourceStatus(instance.state),
             },
+            $unset: { memoryUsage: "" },
           },
         },
       };
@@ -139,11 +141,17 @@ const runMonitoringCycleInternal = async ({ userId } = {}) => {
 };
 
 export const runMonitoringCycle = async (options = {}) => {
+  const owner = await getConfiguredAwsOwner();
+  const ownerId = owner.id;
+  if (options.userId && String(options.userId) !== ownerId) {
+    throw new AppError("Only the configured AWS owner can run monitoring.", 403);
+  }
+
   try {
-    return await runMonitoringCycleInternal(options);
+    return await runMonitoringCycleInternal({ userId: ownerId });
   } catch (error) {
     if (error instanceof AppError) {
-      await createMonitoringFailureAlerts(options.userId);
+      await createMonitoringFailureAlerts(ownerId);
     }
     throw error;
   }

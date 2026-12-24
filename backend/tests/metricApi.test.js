@@ -9,7 +9,7 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-const signIn = async (email) => {
+const signIn = async (email = process.env.AWS_OWNER_EMAIL) => {
   const agent = request.agent(app);
   const response = await agent.post("/api/auth/register").send({
     name: "Metric Test User",
@@ -58,7 +58,7 @@ describe("CloudWatch CPU metrics API", () => {
   });
 
   test("requests five-minute average EC2 CPU and stores returned historical readings", async () => {
-    const agent = await signIn("metrics@example.com");
+    const agent = await signIn();
     const user = (await agent.get("/api/auth/me")).body.data.user;
     await addRunningInstance(user.id);
     mockRunningInstance();
@@ -101,7 +101,7 @@ describe("CloudWatch CPU metrics API", () => {
   });
 
   test("does not persist or display missing CloudWatch data as zero", async () => {
-    const agent = await signIn("no-metrics@example.com");
+    const agent = await signIn();
     const user = (await agent.get("/api/auth/me")).body.data.user;
     await addRunningInstance(user.id);
     mockRunningInstance();
@@ -119,7 +119,7 @@ describe("CloudWatch CPU metrics API", () => {
   });
 
   test("manually triggers a monitoring run for the signed-in user's instances", async () => {
-    const agent = await signIn("manual-run@example.com");
+    const agent = await signIn();
     const user = (await agent.get("/api/auth/me")).body.data.user;
     await addRunningInstance(user.id);
     mockRunningInstance();
@@ -139,7 +139,7 @@ describe("CloudWatch CPU metrics API", () => {
   });
 
   test("does not return another user's metric history and validates query parameters", async () => {
-    const owner = await signIn("metric-owner@example.com");
+    const owner = await signIn();
     const ownerId = (await owner.get("/api/auth/me")).body.data.user.id;
     await Metric.create({
       userId: ownerId,
@@ -150,14 +150,68 @@ describe("CloudWatch CPU metrics API", () => {
     });
     const other = await signIn("metric-other@example.com");
 
-    expect((await other.get("/api/metrics")).body.data.metrics).toHaveLength(0);
+    expect((await other.get("/api/metrics")).status).toBe(403);
     expect((await owner.get("/api/metrics?instanceId=invalid")).status).toBe(400);
     expect((await owner.get("/api/metrics?limit=501")).status).toBe(400);
     expect((await owner.get("/api/metrics?limit=1")).body.data.metrics).toHaveLength(1);
   });
 
+  test("blocks metric sync for an authenticated non-owner", async () => {
+    const other = await signIn("not-the-owner@example.com");
+    const ec2Send = jest.spyOn(ec2Client, "send");
+    const cloudWatchSend = jest.spyOn(cloudWatchClient, "send");
+
+    expect((await other.post("/api/metrics/sync")).status).toBe(403);
+    expect(ec2Send).not.toHaveBeenCalled();
+    expect(cloudWatchSend).not.toHaveBeenCalled();
+  });
+
+  test("scheduled monitoring writes only to the configured owner's resources", async () => {
+    const owner = await signIn();
+    const ownerUser = (await owner.get("/api/auth/me")).body.data.user;
+    await addRunningInstance(ownerUser.id);
+    const otherUser = await (await signIn("other-instance-owner@example.com"))
+      .get("/api/auth/me");
+    const otherResource = await addRunningInstance(
+      otherUser.body.data.user.id,
+      "i-0123456789abcdef0",
+    );
+    otherResource.cpuUsage = 55;
+    await otherResource.save();
+
+    jest.spyOn(ec2Client, "send").mockResolvedValueOnce({
+      Reservations: [{
+        Instances: [{
+          InstanceId: "i-0123456789abcdef0",
+          InstanceType: "t3.small",
+          Placement: { AvailabilityZone: "us-east-1a" },
+          State: { Name: "running" },
+          Tags: [{ Key: "Name", Value: "owner-instance" }],
+        }],
+      }],
+    });
+    jest.spyOn(cloudWatchClient, "send").mockResolvedValueOnce({
+      MetricDataResults: [{
+        Id: "cpu_0",
+        Timestamps: [new Date("2026-12-23T10:05:00.000Z")],
+        Values: [42],
+      }],
+    });
+
+    const { runMonitoringCycle } = await import("../services/monitoringService.js");
+    await runMonitoringCycle();
+
+    const ownerResource = await Resource.findOne({ userId: ownerUser.id });
+    const unchangedOtherResource = await Resource.findById(otherResource.id);
+    expect(ownerResource.cpuUsage).toBe(42);
+    expect(ownerResource.memoryUsage).toBeUndefined();
+    expect(unchangedOtherResource.cpuUsage).toBe(55);
+    expect(await Metric.countDocuments({ userId: ownerUser.id })).toBe(1);
+    expect(await Metric.countDocuments({ userId: otherUser.body.data.user.id })).toBe(0);
+  });
+
   test("returns safe CloudWatch permission errors", async () => {
-    const agent = await signIn("metric-permissions@example.com");
+    const agent = await signIn();
     const user = (await agent.get("/api/auth/me")).body.data.user;
     await addRunningInstance(user.id);
     mockRunningInstance();

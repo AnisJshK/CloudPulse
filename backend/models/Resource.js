@@ -72,7 +72,7 @@ const resourceSchema = new mongoose.Schema(
       type: Number,
       min: 0,
       max: 100,
-      default: 0,
+      default: undefined,
     },
   },
   { timestamps: true },

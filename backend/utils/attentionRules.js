@@ -5,12 +5,18 @@ export const getAttentionReasons = (resource) => {
     reasons.push("Resource is in an error state");
   }
 
-  if (resource.status === "Running" && resource.cpuUsage > 85) {
-    reasons.push("CPU usage is above 85%");
+  if (resource.status === "Running" && resource.cpuUsage > 95) {
+    reasons.push("CPU usage is above 95% (critical)");
+  } else if (resource.status === "Running" && resource.cpuUsage > 80) {
+    reasons.push("CPU usage is above 80% (warning)");
   }
 
-  if (resource.status === "Running" && resource.memoryUsage > 85) {
-    reasons.push("Memory usage is above 85%");
+  if (resource.status === "Running" && Number.isFinite(resource.memoryUsage)) {
+    if (resource.memoryUsage > 95) {
+      reasons.push("Memory usage is above 95% (critical)");
+    } else if (resource.memoryUsage > 80) {
+      reasons.push("Memory usage is above 80% (warning)");
+    }
   }
 
   if (resource.status === "Running" && resource.cpuUsage < 10) {
