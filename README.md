@@ -1,16 +1,16 @@
 # CloudPulse Lite
 
-CloudPulse Lite is a small cloud-inventory dashboard for teams that need one place to track which servers are running, stopped, overloaded, idle, or in an error state. It keeps the existing manual inventory and can sync a personal AWS account's EC2 instances and CPU history through the backend.
+CloudPulse Lite is a cloud-resource dashboard that combines manually entered inventory with live EC2 instance information from one configured personal AWS account. It displays instance state, CloudWatch CPU history, resource statistics, and monitoring alerts while keeping AWS credentials on the backend.
 
 ## Features
 
 - Private user accounts with bcrypt password hashing and HTTP-only JWT session cookies.
-- Per-user resource inventory for AWS, Azure, and GCP, with search, provider/status filters, edits, and deletion.
-- Dashboard totals, status counts, average CPU and memory usage, and attention reasons.
-- Attention flags for Error resources, Running resources above 85% CPU or memory, and Running resources below 10% CPU.
+- Per-user resource inventory for AWS, Azure, and GCP, with search and provider/status filters. Manually entered resources can be edited and deleted; AWS-synced EC2 resources are read-only.
+- Dashboard totals, status counts, average CPU and known memory usage, and attention reasons. Resources without memory data display `—` and are excluded from the memory average.
+- Attention rules for Error resources; Running resources above 80% CPU or known memory (warning) and above 95% (critical); and Running resources below 10% CPU.
 - Responsive interface with loading, empty, error, and success states.
-- Backend-only AWS SDK v3 clients with authenticated EC2 discovery, inventory sync, and CloudWatch CPU history endpoints.
-- EC2 inventory synchronization and CPU metric history collection, including a five-minute backend scheduler and an authenticated manual trigger.
+- Backend-only AWS SDK v3 clients with EC2 discovery and inventory sync. AWS sync, metric, monitoring, and alert APIs are limited to the CloudPulse user configured by `AWS_OWNER_EMAIL`.
+- CloudWatch CPU history collection, a five-minute scheduler, and an authenticated manual trigger. The scheduler writes only for the configured owner and avoids overlapping runs within one backend process.
 - Active alert generation for high/critical CPU, stopped instances, and monitoring failures, with acknowledgement and resolution.
 - Dashboard EC2 monitor with CloudWatch CPU history chart, instance states, alert severity/actions, and one-click sync.
 
@@ -26,13 +26,15 @@ The backend follows `route → middleware → controller → model`. Routes conn
 
 ```text
 backend/
-  config/       Environment validation and MongoDB connection
-  controllers/  Authentication, resources, dashboard
-  middleware/   Authentication, validation, errors
-  models/       User and Resource
-  routes/       API route definitions
-  tests/        API and attention-rule tests
-  utils/        Errors, async handler, attention rules
+  config/       Environment validation, MongoDB, and AWS clients
+  controllers/  Authentication, resources, dashboard, AWS, metrics, alerts
+  middleware/   Authentication, AWS-owner authorization, validation, errors
+  models/       User, Resource, Metric, and Alert
+  routes/       Auth, resource, dashboard, AWS, metrics, monitoring, alert APIs
+  jobs/         Five-minute monitoring scheduler
+  services/     EC2, CloudWatch, monitoring, and alert logic
+  tests/        API, scheduler, and alert-rule tests
+  utils/        Errors, async handler, owner checks, attention and alert rules
   validators/   Zod request schemas
 frontend/
   src/
@@ -50,7 +52,7 @@ Use Node.js 18 or later and npm. MongoDB Atlas can be configured later; backend 
    npm install --prefix frontend
    ```
 
-2. Copy `backend/.env.example` to `backend/.env` and set the variables below. Use a private random secret of at least 32 characters for local development; never commit `.env`.
+2. Copy `backend/.env.example` to `backend/.env` and set the variables below, including `AWS_OWNER_EMAIL` to the CloudPulse account that should own AWS access. Use a private random secret of at least 32 characters for local development; never commit `.env`.
 3. Start the API and frontend in separate terminals:
 
    ```sh
@@ -122,7 +124,7 @@ All routes are prefixed with `/api`. Authenticated routes use the HTTP-only `tok
 | `PATCH` | `/alerts/:id/acknowledge` | Acknowledge an active alert |
 | `PATCH` | `/alerts/:id/resolve` | Resolve an active or acknowledged alert |
 
-Resource fields: `name`, `provider` (`AWS`, `Azure`, `GCP`), `region`, `instanceType`, `status` (`Running`, `Stopped`, `Error`), `cpuUsage`, and `memoryUsage` (both 0–100).
+Resource fields include `name`, `provider` (`AWS`, `Azure`, `GCP`), `region`, `instanceType`, `status` (`Running`, `Stopped`, `Error`), and CPU/memory usage from 0–100 when known. Memory is optional because EC2 memory metrics are not collected without installing and configuring the CloudWatch Agent. Synced EC2 fields include instance ID, exact AWS state, availability zone, and available IP addresses; these records are read-only in the app.
 
 EC2 sync stores the instance ID, exact AWS state, availability zone, and available IP addresses alongside the existing resource fields. The app's three-state `status` is a summary: `running`/`pending`/`rebooting` map to `Running`, `stopped`/`stopping`/`shutting-down` map to `Stopped`, and unrecognized states map to `Error`. The exact AWS state remains available separately. AWS discovery requires `ec2:DescribeInstances`; denied permissions and credential/region configuration failures return safe, actionable API messages.
 
@@ -130,7 +132,7 @@ CPU sync uses CloudWatch namespace `AWS/EC2`, dimension `InstanceId`, statistic 
 
 The backend starts a `node-cron` job after MongoDB connects and the HTTP server starts. It monitors on five-minute cron boundaries; AWS outages are logged without preventing API startup. `POST /api/monitoring/run` can trigger an authenticated, user-scoped run for testing. The scheduler prevents overlap and duplicate starts within one Node.js process. Run a single backend replica with scheduling enabled; multiple replicas would each run their own scheduler because this version does not use a distributed lock.
 
-The alert engine creates warning alerts above 80% CPU, critical alerts above 95% CPU, warning alerts when an EC2 instance is stopped, and warning alerts when AWS monitoring fails. A unique active-condition key prevents duplicate unresolved alerts; acknowledgement keeps the condition active, while resolving releases the key so a later breach creates a new alert. CPU alerts are resolved automatically when a later available CPU reading no longer breaches the threshold. No email, SMS, or push notifications are sent.
+The alert engine creates warning alerts above 80% CPU, critical alerts above 95% CPU, warning alerts when an EC2 instance is stopped, and warning alerts when AWS monitoring fails. A unique active-condition key prevents duplicate unresolved alerts; acknowledgement keeps the condition active, while resolving releases the key so a later breach creates a new alert. CPU alerts are resolved automatically when a later available CPU reading no longer breaches the threshold. No email, SMS, or push notifications are sent. AWS sync, metrics, monitoring, and alert endpoints require login as the user whose email matches `AWS_OWNER_EMAIL`; other signed-in users cannot access them.
 
 ### Verify EC2 access
 
@@ -138,11 +140,13 @@ After configuring the local profile, run `npm --prefix backend run dev`. In Post
 
 ## Deployment
 
+This project is not currently deployed. The following settings are deployment guidance only; the Render/Vercel rewrite contains a placeholder hostname until a real backend is intentionally configured.
+
 ### Backend on Render
 
 - Create a Web Service for this repository and set its **Root Directory** to `backend`.
 - Use `npm install` as the build command and `npm start` as the start command.
-- Configure `MONGO_URI`, `JWT_SECRET`, `CLIENT_URL`, `NODE_ENV=production`, and `AWS_REGION` in the Render service's environment settings. Render supplies `PORT`.
+- Configure `MONGO_URI`, `JWT_SECRET`, `CLIENT_URL`, `NODE_ENV=production`, `AWS_REGION`, and `AWS_OWNER_EMAIL` in the Render service's environment settings. Render supplies `PORT`.
 - Supply AWS credentials only through a protected backend environment/identity mechanism; never add them to the repository or Vercel. The AWS identity needs `ec2:DescribeInstances` and `cloudwatch:GetMetricData`.
 - Keep one backend replica while its in-process monitoring scheduler is enabled. Multiple replicas each start their own scheduler.
 
@@ -157,18 +161,19 @@ No live deployment URLs are configured yet. Keep `.env` and AWS credentials out 
 ## Known limitations
 
 - AWS integration currently supports EC2 discovery and CloudWatch CPU only; it does not support billing, memory metrics, or infrastructure actions.
-- Non-AWS resources use manually entered usage snapshots. AWS EC2 CPU readings come from CloudWatch; EC2 memory monitoring is not included.
+- Non-AWS resources use manually entered usage snapshots. EC2 memory monitoring is not included; missing memory values are shown as unavailable.
 - A MongoDB service is required to run the API; no Atlas credentials or real deployment URLs are included.
 - Resource lists are intentionally simple and do not include pagination or historical metrics.
 
 ## Screenshots
-
-> Add screenshots of the dashboard, resource inventory, and sign-in flow here.
-
-## Live link
-
-> Add the deployed application URL here.
+(image.png)
+The CloudPulse Lite dashboard gives a quick overview of your cloud resources, showing the total, running, stopped and error counts. Its EC2 monitoring section syncs real AWS instances with their state, type and availability zone, and charts CPU usage from CloudWatch five-minute averages. It also keeps an alert history, so you can spot servers that need attention.
+(image-1.png)
+The Resources page is a single inventory of cloud servers, showing each one's provider, region, instance type, status, CPU and memory. Users can add resources manually and search or filter by provider and status. AWS-synced instances are marked read-only so their details can't be edited by hand, and memory shows "—" because it isn't collected from AWS.
+(image-2.png)
 
 ## AI experience
 
-> Describe which AI tools were used, what they helped with, what you changed or verified yourself, and what you learned.
+AI was used as a coding assistant and mentor to help implement the backend API, AWS EC2 and CloudWatch integration, monitoring scheduler, alert lifecycle, and React dashboard. It also helped explain the architecture, review edge cases, and create tests for account ownership, missing metrics, alert thresholds, duplicate prevention, and read-only AWS resources.
+
+The implementation was checked with the backend Jest/Supertest suite and the Vite production build. AWS access was also exercised against the configured EC2 account and CloudWatch metrics during development. AWS credentials were configured locally and were not added to source code. The AI-generated changes were reviewed and adjusted during implementation.
