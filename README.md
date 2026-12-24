@@ -166,11 +166,15 @@ No live deployment URLs are configured yet. Keep `.env` and AWS credentials out 
 - Resource lists are intentionally simple and do not include pagination or historical metrics.
 
 ## Screenshots
-(image.png)
+## Dashboard
+./image-1.png
 The CloudPulse Lite dashboard gives a quick overview of your cloud resources, showing the total, running, stopped and error counts. Its EC2 monitoring section syncs real AWS instances with their state, type and availability zone, and charts CPU usage from CloudWatch five-minute averages. It also keeps an alert history, so you can spot servers that need attention.
-(image-1.png)
+
+## Resources Tab
+./image-1.png
 The Resources page is a single inventory of cloud servers, showing each one's provider, region, instance type, status, CPU and memory. Users can add resources manually and search or filter by provider and status. AWS-synced instances are marked read-only so their details can't be edited by hand, and memory shows "—" because it isn't collected from AWS.
-(image-2.png)
+## Add Resource
+./image-2.png
 
 ## AI experience
 
